@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { HTTP_STATUS } from "../../../constants/httpConstants";
+import { auth } from "../../../config/firebaseConfig";
 
 /**
  * Controller to get the user profile.
@@ -14,18 +15,43 @@ export const getUserProfile = (
     next: NextFunction
 ): void => {
     try {
-        // This will be set by your authentication middleware
         const userId: string = res.locals.uid;
 
         if (!userId) {
             res.status(HTTP_STATUS.UNAUTHORIZED).json({
                 error: "User not authenticated",
             });
+            return;
         }
 
         res.status(HTTP_STATUS.OK).json({
             message: `User profile for user ID: ${userId}`,
             userId: userId,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Controller to get a user by ID.
+ * Uses Firebase Admin SDK to fetch user details.
+ * @param req - Incoming request object.
+ * @param res - Response object to send user data.
+ * @param next - Next middleware function.
+ */
+export const getUserById = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        const { id } = req.params;
+        const user = await auth.getUser(id);
+
+        res.status(HTTP_STATUS.OK).json({
+            success: true,
+            data: user,
         });
     } catch (error) {
         next(error);
@@ -39,11 +65,11 @@ export const getUserProfile = (
  * @param res - Response object to confirm deletion.
  * @param next - Next middleware function.
  */
-export const deleteUser = (
+export const deleteUser = async (
     req: Request,
     res: Response,
     next: NextFunction
-): void => {
+): Promise<void> => {
     try {
         const userId: string = req.params.id;
         const currentUserRole: string = res.locals.role;
@@ -52,7 +78,11 @@ export const deleteUser = (
             res.status(HTTP_STATUS.FORBIDDEN).json({
                 error: "User role not found",
             });
+            return;
         }
+
+        // Delete from Firebase Auth
+        await auth.deleteUser(userId);
 
         res.status(HTTP_STATUS.OK).json({
             message: `User ${userId} deleted by admin`,
